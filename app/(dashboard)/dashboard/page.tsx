@@ -1,76 +1,74 @@
-import { createClient } from "@/lib/supabase/server"
-import { redirect } from "next/navigation"
-import Link from "next/link"
+"use client"
+
+import { useState } from "react"
+import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { LogOut, Plus } from "lucide-react"
+import { CourseList } from "@/components/course/CourseList"
+import { CreateCourseModal } from "@/components/course/CreateCourseModal"
+import { useCourses } from "@/hooks/useCourses"
+import { useAuth } from "@/hooks/useAuth"
+import { toast } from "sonner"
 
-export default async function DashboardPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+export default function DashboardPage() {
+  const { user } = useAuth()
+  const { courses, loading, createCourse, deleteCourse } = useCourses()
+  const [createOpen, setCreateOpen] = useState(false)
 
-  if (!user) {
-    redirect("/login")
+  const userName = user?.user_metadata?.full_name || "Scholar"
+
+  const handleCreate = async (name: string, description?: string) => {
+    await createCourse(name, description)
+    toast.success("Course created", {
+      description: `"${name}" has been added to your atelier.`,
+    })
+  }
+
+  const handleDelete = async (id: string) => {
+    const course = courses.find((c) => c.id === id)
+    try {
+      await deleteCourse(id)
+      toast.success("Course deleted", {
+        description: course
+          ? `"${course.name}" has been removed.`
+          : "Course removed.",
+      })
+    } catch {
+      toast.error("Failed to delete course")
+    }
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="container mx-auto max-w-7xl px-4 sm:px-6 py-8 sm:py-12">
       {/* Header */}
-      <header className="border-b border-border/50 bg-card/50 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/dashboard" className="font-serif text-xl italic font-medium">
-            Socra
-          </Link>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">
-              {user.email}
-            </span>
-            <form action="/api/auth/signout" method="POST">
-              <Button variant="ghost" size="sm" type="submit">
-                <LogOut className="h-4 w-4 mr-2" />
-                Sign Out
-              </Button>
-            </form>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="container mx-auto px-6 py-12">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="font-serif text-3xl font-medium mb-2">
-              Welcome back{user.user_metadata?.full_name ? `, ${user.user_metadata.full_name}` : ""}
-            </h1>
-            <p className="text-muted-foreground">
-              Continue your journey of inquiry.
-            </p>
-          </div>
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            New Course
-          </Button>
-        </div>
-
-        {/* Empty State */}
-        <div className="rounded-2xl border border-dashed border-border/50 bg-card/30 p-12 text-center">
-          <div className="mx-auto w-12 h-12 rounded-full bg-secondary/10 flex items-center justify-center mb-4">
-            <Plus className="h-6 w-6 text-secondary" />
-          </div>
-          <h2 className="font-serif text-xl font-medium mb-2">
-            No courses yet
-          </h2>
-          <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-            Create your first course to start uploading materials and begin
-            your Socratic dialogue journey.
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+        <div>
+          <h1 className="font-serif text-3xl sm:text-4xl font-medium mb-2 tracking-tight">
+            Welcome back, {userName}
+          </h1>
+          <p className="text-muted-foreground text-sm sm:text-base">
+            Continue your journey of inquiry.
           </p>
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            Create Your First Course
-          </Button>
         </div>
-      </main>
+        <Button className="w-fit gap-2" onClick={() => setCreateOpen(true)}>
+          <Plus className="h-4 w-4" />
+          New Course
+        </Button>
+      </div>
+
+      {/* Course Grid */}
+      <CourseList
+        courses={courses}
+        loading={loading}
+        onDelete={handleDelete}
+        onCreateClick={() => setCreateOpen(true)}
+      />
+
+      {/* Create Modal */}
+      <CreateCourseModal
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSubmit={handleCreate}
+      />
     </div>
   )
 }
