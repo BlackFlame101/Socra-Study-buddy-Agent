@@ -28,6 +28,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { ThemeToggle } from "@/components/layout/ThemeToggle"
+import { SettingsDialog } from "@/components/settings/SettingsDialog"
 
 interface NavUser {
   name: string
@@ -55,6 +56,7 @@ export function DashboardNavbar({ user }: { user: NavUser }) {
   const pathname = usePathname()
   const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const handleSignOut = async () => {
     await fetch("/api/auth/signout", { method: "POST" })
@@ -210,7 +212,7 @@ export function DashboardNavbar({ user }: { user: NavUser }) {
                   <UserIcon className="mr-2 h-4 w-4" />
                   <span>Profile</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled>
+                <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
                   <Settings className="mr-2 h-4 w-4" />
                   <span>Settings</span>
                 </DropdownMenuItem>
@@ -231,6 +233,8 @@ export function DashboardNavbar({ user }: { user: NavUser }) {
           </DropdownMenu>
         </div>
       </div>
+
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </header>
   )
 }

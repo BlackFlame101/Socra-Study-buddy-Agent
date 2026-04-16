@@ -14,31 +14,9 @@ export default function LoginPage() {
       {/* Header */}
       <header className="fixed top-0 left-0 right-0 z-50 border-b border-border/30 bg-background/80 backdrop-blur-sm">
         <div className="container mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-8">
-            <Link href="/" className="font-serif text-xl italic font-medium">
-              Socratic Atelier
-            </Link>
-            <nav className="hidden md:flex items-center gap-6">
-              <Link
-                href="/curriculum"
-                className="text-xs font-medium uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Curriculum
-              </Link>
-              <Link
-                href="/archive"
-                className="text-xs font-medium uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Archive
-              </Link>
-              <Link
-                href="/library"
-                className="text-xs font-medium uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Library
-              </Link>
-            </nav>
-          </div>
+          <Link href="/" className="font-serif text-xl italic font-medium">
+            Socra
+          </Link>
           <Link
             href="/login"
             className="text-xs font-medium uppercase tracking-widest text-foreground hover:text-secondary transition-colors"
@@ -99,15 +77,9 @@ export default function LoginPage() {
             {/* Form */}
             <LoginForm />
 
-            {/* Footer Links */}
-            <div className="pt-8 flex flex-wrap justify-center gap-6 text-xs font-medium uppercase tracking-widest text-muted-foreground">
-              <Link href="/privacy" className="hover:text-foreground transition-colors">
-                Privacy Lexicon
-              </Link>
-              <Link href="/terms" className="hover:text-foreground transition-colors">
-                Academic Terms
-              </Link>
-              <span>© 2024 Socratic Atelier</span>
+            {/* Footer */}
+            <div className="pt-8 flex justify-center text-xs font-medium uppercase tracking-widest text-muted-foreground">
+              <span>© {new Date().getFullYear()} Socra</span>
             </div>
           </div>
         </div>

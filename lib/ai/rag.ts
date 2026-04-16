@@ -8,9 +8,10 @@ const SIMILARITY_THRESHOLD = 0.3
 export async function retrieveContext(
   query: string,
   courseId: string,
-  matchCount = DEFAULT_MATCH_COUNT
+  matchCount = DEFAULT_MATCH_COUNT,
+  googleApiKey?: string
 ): Promise<EmbeddingMatch[]> {
-  const queryEmbedding = await generateSingleEmbedding(query)
+  const queryEmbedding = await generateSingleEmbedding(query, googleApiKey)
 
   const supabase = await createServiceClient()
 

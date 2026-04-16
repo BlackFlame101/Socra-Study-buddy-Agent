@@ -18,6 +18,7 @@ interface ChatPanelProps {
   onInputChange: (value: string) => void
   onSubmit: () => void
   onRetry?: () => void
+  onAttach?: () => void
 }
 
 export function ChatPanel({
@@ -30,6 +31,7 @@ export function ChatPanel({
   onInputChange,
   onSubmit,
   onRetry,
+  onAttach,
 }: ChatPanelProps) {
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -89,6 +91,7 @@ export function ChatPanel({
         onChange={onInputChange}
         onSubmit={onSubmit}
         isDisabled={status !== "ready" && status !== "error"}
+        onAttach={onAttach}
       />
     </div>
   )

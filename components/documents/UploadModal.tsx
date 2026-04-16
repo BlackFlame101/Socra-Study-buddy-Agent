@@ -117,6 +117,10 @@ export function UploadModal({
         const formData = new FormData()
         formData.append("file", files[i].file)
         formData.append("courseId", courseId)
+        try {
+          const keys = JSON.parse(localStorage.getItem("socra_api_keys") || "{}")
+          if (keys.google) formData.append("googleApiKey", keys.google)
+        } catch { /* use server default */ }
 
         setFiles((prev) =>
           prev.map((f, idx) => (idx === i ? { ...f, progress: 50 } : f))

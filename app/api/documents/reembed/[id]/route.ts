@@ -5,10 +5,12 @@ import { parsePDF } from "@/lib/pdf/parser"
 import { generateEmbeddings } from "@/lib/embeddings/generate"
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: documentId } = await params
+  const body = await request.json().catch(() => ({}))
+  const googleApiKey: string | undefined = body.googleApiKey || undefined
   const supabase = await createClient()
   const {
     data: { user },
@@ -53,7 +55,7 @@ export async function POST(
       .eq("document_id", documentId)
 
     const texts = chunks.map((c) => c.content)
-    const embeddings = await generateEmbeddings(texts)
+    const embeddings = await generateEmbeddings(texts, googleApiKey)
 
     const embeddingRows = chunks.map((chunk, i) => ({
       document_id: documentId,

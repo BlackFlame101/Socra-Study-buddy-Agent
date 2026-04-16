@@ -14,9 +14,10 @@ interface ChatInputProps {
   onChange: (value: string) => void
   onSubmit: () => void
   isDisabled?: boolean
+  onAttach?: () => void
 }
 
-export function ChatInput({ value, onChange, onSubmit, isDisabled }: ChatInputProps) {
+export function ChatInput({ value, onChange, onSubmit, isDisabled, onAttach }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -47,13 +48,14 @@ export function ChatInput({ value, onChange, onSubmit, isDisabled }: ChatInputPr
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-                disabled
+                onClick={onAttach}
+                disabled={!onAttach}
               >
                 <Paperclip className="h-4 w-4" />
-                <span className="sr-only">Attach file</span>
+                <span className="sr-only">Upload PDF</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Coming soon</TooltipContent>
+            <TooltipContent>Upload PDF</TooltipContent>
           </Tooltip>
 
           <textarea

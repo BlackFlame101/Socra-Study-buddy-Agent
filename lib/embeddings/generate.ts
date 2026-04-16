@@ -3,25 +3,21 @@ import { GoogleGenerativeAI } from "@google/generative-ai"
 const MODEL = "gemini-embedding-001"
 const BATCH_SIZE = 100
 
-let genAI: GoogleGenerativeAI | null = null
-
-function getClient(): GoogleGenerativeAI {
-  if (!genAI) {
-    const apiKey = process.env.GEMINI_API_KEY
-    if (!apiKey) {
-      throw new Error(
-        "GEMINI_API_KEY is not set. Add it to .env.local to enable embeddings."
-      )
-    }
-    genAI = new GoogleGenerativeAI(apiKey)
+function getClient(apiKey?: string): GoogleGenerativeAI {
+  const key = apiKey || process.env.GEMINI_API_KEY
+  if (!key) {
+    throw new Error(
+      "No Google API key available. Add GEMINI_API_KEY to .env.local or configure your own key in Settings."
+    )
   }
-  return genAI
+  return new GoogleGenerativeAI(key)
 }
 
 export async function generateEmbeddings(
-  texts: string[]
+  texts: string[],
+  googleApiKey?: string
 ): Promise<number[][]> {
-  const client = getClient()
+  const client = getClient(googleApiKey)
   const model = client.getGenerativeModel({ model: MODEL })
   const embeddings: number[][] = []
 
@@ -44,8 +40,9 @@ export async function generateEmbeddings(
 }
 
 export async function generateSingleEmbedding(
-  text: string
+  text: string,
+  googleApiKey?: string
 ): Promise<number[]> {
-  const [embedding] = await generateEmbeddings([text])
+  const [embedding] = await generateEmbeddings([text], googleApiKey)
   return embedding
 }

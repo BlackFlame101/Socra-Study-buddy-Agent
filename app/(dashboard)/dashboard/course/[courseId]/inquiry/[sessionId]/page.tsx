@@ -1,13 +1,16 @@
 "use client"
 
-import { useEffect, useState, useCallback, lazy, Suspense } from "react"
+import { useEffect, useState, useCallback, useMemo, lazy, Suspense } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport } from "ai"
-import { Menu, PanelRightClose, PanelRightOpen } from "lucide-react"
+import { Menu, PanelRightClose, PanelRightOpen, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Sidebar } from "@/components/layout/Sidebar"
+import { SettingsDialog } from "@/components/settings/SettingsDialog"
+import { UploadModal } from "@/components/documents/UploadModal"
+import { useUserSettings } from "@/hooks/useUserSettings"
 import { toast } from "sonner"
 import type { Course, Document, Session } from "@/types"
 
@@ -72,21 +75,43 @@ export default function InquiryPage() {
     { documentName: string; pageNumber: number; section: string; chapter?: string }[]
   >([])
   const [contextLoading, setContextLoading] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [uploadOpen, setUploadOpen] = useState(false)
 
-  const [transport] = useState(
+  const { getActiveConfig, quotaExceeded, setQuotaExceeded } = useUserSettings()
+  const activeConfig = getActiveConfig()
+
+  const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: "/api/chat",
-        body: { courseId, sessionId },
-      })
+        body: {
+          courseId,
+          sessionId,
+          ...activeConfig,
+        },
+      }),
+    [courseId, sessionId, activeConfig.apiKey, activeConfig.provider, activeConfig.model]
   )
 
   const { messages, sendMessage, status, setMessages, error, regenerate } = useChat({
     transport,
-    onError: (error) => {
-      toast.error("Failed to get response", {
-        description: error.message,
-      })
+    onError: (err) => {
+      const msg = err.message?.toLowerCase() ?? ""
+      if (msg.includes("quota") || msg.includes("429") || msg.includes("rate")) {
+        setQuotaExceeded(true)
+        toast.error("API quota reached", {
+          description: "Configure your own API key in Settings to continue.",
+          action: {
+            label: "Open Settings",
+            onClick: () => setSettingsOpen(true),
+          },
+        })
+      } else {
+        toast.error("Failed to get response", {
+          description: err.message,
+        })
+      }
     },
   })
 
@@ -174,26 +199,36 @@ export default function InquiryPage() {
       const res = await fetch("/api/context", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: simpleMessages, courseId }),
+        body: JSON.stringify({
+          messages: simpleMessages,
+          courseId,
+          ...getActiveConfig(),
+        }),
       })
       if (res.ok) {
         const data = await res.json()
         if (data.keyTerms?.length) setKeyTerms(data.keyTerms)
         if (data.suggestedReadings?.length)
           setSuggestedReadings(data.suggestedReadings)
+      } else {
+        const data = await res.json().catch(() => null)
+        if (data?.code === "QUOTA_EXCEEDED") {
+          setQuotaExceeded(true)
+        }
       }
     } catch {
       // Context is non-critical
     } finally {
       setContextLoading(false)
     }
-  }, [messages, courseId])
+  }, [messages, courseId, getActiveConfig, setQuotaExceeded])
 
   useEffect(() => {
     if (status === "ready" && messages.length >= 2) {
       updateContext()
+      if (quotaExceeded) setQuotaExceeded(false)
     }
-  }, [status, messages.length, updateContext])
+  }, [status, messages.length, updateContext, quotaExceeded, setQuotaExceeded])
 
   const handleSendMessage = () => {
     if (!input.trim()) return
@@ -216,6 +251,32 @@ export default function InquiryPage() {
     } catch {
       toast.error("Failed to create inquiry")
     }
+  }
+
+  const handleRenameSession = async (sid: string, newTitle: string) => {
+    try {
+      const res = await fetch(`/api/sessions/update/${sid}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: newTitle }),
+      })
+      if (res.ok) {
+        setSessions((prev) =>
+          prev.map((s) => (s.id === sid ? { ...s, title: newTitle } : s))
+        )
+        if (sid === sessionId) setSessionTitle(newTitle)
+        toast.success("Inquiry renamed")
+      }
+    } catch {
+      toast.error("Failed to rename inquiry")
+    }
+  }
+
+  const refreshDocuments = async () => {
+    try {
+      const res = await fetch(`/api/documents/${courseId}`)
+      if (res.ok) setDocuments(await res.json())
+    } catch { /* non-critical */ }
   }
 
   return (
@@ -243,6 +304,8 @@ export default function InquiryPage() {
           sessions={sessions}
           currentSessionId={sessionId}
           onNewInquiry={handleNewInquiry}
+          onSettingsOpen={() => setSettingsOpen(true)}
+          onRenameSession={handleRenameSession}
         />
       </aside>
 
@@ -267,6 +330,7 @@ export default function InquiryPage() {
             onInputChange={setInput}
             onSubmit={handleSendMessage}
             onRetry={regenerate}
+            onAttach={() => setUploadOpen(true)}
           />
         </Suspense>
       </main>
@@ -307,6 +371,34 @@ export default function InquiryPage() {
           onClick={() => setContextOpen(false)}
         />
       )}
+
+      {/* Quota exceeded banner */}
+      {quotaExceeded && (
+        <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-amber-500/30 bg-amber-500/10 backdrop-blur-sm px-4 py-3">
+          <div className="container mx-auto max-w-4xl flex items-center justify-between gap-4">
+            <p className="text-sm text-amber-200">
+              The default API quota has been reached. Add your own API key to continue learning.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0 border-amber-500/50 text-amber-200 hover:bg-amber-500/20"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings className="h-3.5 w-3.5 mr-1.5" />
+              Open Settings
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <UploadModal
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        courseId={courseId}
+        onUploadComplete={refreshDocuments}
+      />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )
 }

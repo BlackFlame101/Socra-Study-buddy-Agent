@@ -1,6 +1,5 @@
 import { Metadata } from "next"
 import Link from "next/link"
-import Image from "next/image"
 import { SignupForm } from "@/components/auth/SignupForm"
 
 export const metadata: Metadata = {
@@ -84,7 +83,7 @@ export default function SignupPage() {
 
         {/* Footer */}
         <footer className="mt-12 text-center text-xs font-medium uppercase tracking-widest text-muted-foreground">
-          © MMXXIV Socratic Atelier · All Rights Reserved
+          © 2026 Socra
         </footer>
       </main>
     </div>

@@ -1,8 +1,8 @@
-import { google } from "@ai-sdk/google"
 import { streamText, convertToModelMessages, type UIMessage } from "ai"
 import { createClient } from "@/lib/supabase/server"
 import { retrieveContext, formatContextForPrompt } from "@/lib/ai/rag"
 import { buildSocraticSystemPrompt } from "@/lib/ai/socratic-prompt"
+import { resolveModel, isQuotaError, type ModelConfig } from "@/lib/ai/model-resolver"
 
 export const maxDuration = 60
 
@@ -16,10 +16,20 @@ export async function POST(request: Request) {
     return new Response("Unauthorized", { status: 401 })
   }
 
-  const { messages, courseId, sessionId }: {
+  const {
+    messages,
+    courseId,
+    sessionId,
+    apiKey,
+    provider,
+    model,
+  }: {
     messages: UIMessage[]
     courseId: string
     sessionId: string
+    apiKey?: string
+    provider?: string
+    model?: string
   } = await request.json()
 
   if (!courseId || !messages?.length) {
@@ -48,7 +58,8 @@ export async function POST(request: Request) {
   let contextChunks: string[] = []
   if (lastUserText) {
     try {
-      const matches = await retrieveContext(lastUserText, courseId)
+      const googleApiKey = provider === "google" ? apiKey : undefined
+      const matches = await retrieveContext(lastUserText, courseId, undefined, googleApiKey)
       contextChunks = formatContextForPrompt(matches)
     } catch (e) {
       console.error("RAG retrieval failed, continuing without context:", e)
@@ -57,36 +68,48 @@ export async function POST(request: Request) {
 
   const systemPrompt = buildSocraticSystemPrompt(course.name, contextChunks)
 
-  const result = streamText({
-    model: google("gemini-2.5-flash"),
-    system: systemPrompt,
-    messages: await convertToModelMessages(messages),
-    onFinish: async ({ text }) => {
-      if (sessionId && text) {
-        const serviceSupabase = await (
-          await import("@/lib/supabase/server")
-        ).createServiceClient()
+  const modelConfig: ModelConfig = { provider: provider as ModelConfig["provider"], model, apiKey }
 
-        await serviceSupabase.from("messages").insert([
-          {
-            session_id: sessionId,
-            role: "user" as const,
-            content: lastUserText,
-          },
-          {
-            session_id: sessionId,
-            role: "assistant" as const,
-            content: text,
-          },
-        ])
+  try {
+    const result = streamText({
+      model: resolveModel(modelConfig),
+      system: systemPrompt,
+      messages: await convertToModelMessages(messages),
+      onFinish: async ({ text }) => {
+        if (sessionId && text) {
+          const serviceSupabase = await (
+            await import("@/lib/supabase/server")
+          ).createServiceClient()
 
-        await serviceSupabase
-          .from("sessions")
-          .update({ updated_at: new Date().toISOString() })
-          .eq("id", sessionId)
-      }
-    },
-  })
+          await serviceSupabase.from("messages").insert([
+            {
+              session_id: sessionId,
+              role: "user" as const,
+              content: lastUserText,
+            },
+            {
+              session_id: sessionId,
+              role: "assistant" as const,
+              content: text,
+            },
+          ])
 
-  return result.toUIMessageStreamResponse()
+          await serviceSupabase
+            .from("sessions")
+            .update({ updated_at: new Date().toISOString() })
+            .eq("id", sessionId)
+        }
+      },
+    })
+
+    return result.toUIMessageStreamResponse()
+  } catch (error) {
+    if (isQuotaError(error)) {
+      return Response.json(
+        { error: "API quota exceeded", code: "QUOTA_EXCEEDED" },
+        { status: 429 }
+      )
+    }
+    throw error
+  }
 }

@@ -2,6 +2,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { parsePDF } from "@/lib/pdf/parser"
 import { chunkPages } from "@/lib/pdf/chunker"
 import { generateEmbeddings } from "@/lib/embeddings/generate"
+import { isQuotaError } from "@/lib/ai/model-resolver"
 import { NextResponse } from "next/server"
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
   const formData = await request.formData()
   const file = formData.get("file") as File | null
   const courseId = formData.get("courseId") as string | null
+  const googleApiKey = (formData.get("googleApiKey") as string | null) || undefined
 
   if (!file || !courseId) {
     return NextResponse.json(
@@ -61,7 +63,13 @@ export async function POST(request: Request) {
     const buffer = Buffer.from(arrayBuffer)
 
     // 1. Upload to Supabase Storage
-    const storagePath = `${user.id}/${courseId}/${Date.now()}_${file.name}`
+    // Sanitize filename for storage key: strip non-ASCII, collapse whitespace
+    const safeName = file.name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .replace(/_+/g, "_")
+    const storagePath = `${user.id}/${courseId}/${Date.now()}_${safeName}`
     const { error: uploadError } = await supabase.storage
       .from("documents")
       .upload(storagePath, buffer, {
@@ -113,7 +121,7 @@ export async function POST(request: Request) {
 
     try {
       const texts = chunks.map((c) => c.content)
-      const embeddings = await generateEmbeddings(texts)
+      const embeddings = await generateEmbeddings(texts, googleApiKey)
 
       const embeddingRows = chunks.map((chunk, i) => ({
         document_id: document.id,
@@ -141,18 +149,18 @@ export async function POST(request: Request) {
         embeddingsStored += batch.length
       }
     } catch (embeddingError) {
-      // Embeddings failed but document and storage are fine
-      // The document is still usable, just without RAG
       console.error("Embedding generation failed:", embeddingError)
+      const quota = isQuotaError(embeddingError)
       return NextResponse.json({
         document,
         chunks: chunks.length,
         embeddings: 0,
-        warning:
-          embeddingError instanceof Error
-            ? embeddingError.message
-            : "Embedding generation failed. RAG will not work for this document until embeddings are generated.",
-      }, { status: 201 })
+        ...(quota
+          ? { code: "QUOTA_EXCEEDED", warning: "API quota exceeded for embeddings. Configure your own Google API key in Settings." }
+          : { warning: embeddingError instanceof Error
+              ? embeddingError.message
+              : "Embedding generation failed. RAG will not work for this document until embeddings are generated." }),
+      }, { status: quota ? 429 : 201 })
     }
 
     return NextResponse.json({

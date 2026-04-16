@@ -2,13 +2,13 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowLeft, Plus, Upload, MessageSquare } from "lucide-react"
+import { ArrowLeft, Plus, Upload, MessageSquare, MessageCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DocumentList } from "@/components/documents/DocumentList"
 import { UploadModal } from "@/components/documents/UploadModal"
 import { toast } from "sonner"
-import type { Course, Document } from "@/types"
+import type { Course, Document, Session } from "@/types"
 import Link from "next/link"
 
 export default function CourseDetailPage() {
@@ -18,8 +18,10 @@ export default function CourseDetailPage() {
 
   const [course, setCourse] = useState<Course | null>(null)
   const [documents, setDocuments] = useState<Document[]>([])
+  const [sessions, setSessions] = useState<Session[]>([])
   const [loadingCourse, setLoadingCourse] = useState(true)
   const [loadingDocs, setLoadingDocs] = useState(true)
+  const [loadingSessions, setLoadingSessions] = useState(true)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [creatingSession, setCreatingSession] = useState(false)
 
@@ -61,8 +63,19 @@ export default function CourseDetailPage() {
       }
     }
 
+    async function fetchSessions() {
+      setLoadingSessions(true)
+      try {
+        const res = await fetch(`/api/sessions/${courseId}`)
+        if (res.ok) setSessions(await res.json())
+      } catch { /* non-critical */ } finally {
+        setLoadingSessions(false)
+      }
+    }
+
     fetchCourse()
     fetchDocuments()
+    fetchSessions()
   }, [courseId, router, fetchDocuments])
 
   const handleNewInquiry = async () => {
@@ -222,6 +235,49 @@ export default function CourseDetailPage() {
                 Socratic dialogue. The tutor will reference your specific
                 materials.
               </p>
+            </div>
+          </div>
+
+          <div>
+            <h2 className="uppercase text-xs tracking-widest font-medium text-muted-foreground mb-3">
+              Recent Inquiries
+            </h2>
+            <div className="rounded-xl border border-border/50 bg-card/40 divide-y divide-border/30">
+              {loadingSessions ? (
+                <div className="p-4 space-y-3">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <Skeleton key={i} className="h-5 w-full" />
+                  ))}
+                </div>
+              ) : sessions.length === 0 ? (
+                <div className="p-4">
+                  <p className="text-sm text-muted-foreground/60">
+                    No inquiries yet. Start one above.
+                  </p>
+                </div>
+              ) : (
+                sessions.map((session) => (
+                  <Link
+                    key={session.id}
+                    href={`/dashboard/course/${courseId}/inquiry/${session.id}`}
+                    className="flex items-center gap-3 p-3 hover:bg-muted/30 transition-colors first:rounded-t-xl last:rounded-b-xl"
+                  >
+                    <MessageCircle className="h-4 w-4 shrink-0 text-secondary/70" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium truncate">
+                        {session.title || "Untitled"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {new Date(session.updated_at).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </p>
+                    </div>
+                  </Link>
+                ))
+              )}
             </div>
           </div>
         </div>

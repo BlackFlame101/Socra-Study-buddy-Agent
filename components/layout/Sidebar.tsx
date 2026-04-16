@@ -1,13 +1,16 @@
 "use client"
 
+import { useState, useRef, useEffect, type KeyboardEvent } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
 import {
   Plus,
   FileText,
   MessageCircle,
   Settings,
   HelpCircle,
+  Pencil,
+  Check,
+  X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -20,6 +23,8 @@ interface SidebarProps {
   sessions: Session[]
   currentSessionId?: string
   onNewInquiry: () => void
+  onSettingsOpen?: () => void
+  onRenameSession?: (sessionId: string, newTitle: string) => void
 }
 
 export function Sidebar({
@@ -29,8 +34,45 @@ export function Sidebar({
   sessions,
   currentSessionId,
   onNewInquiry,
+  onSettingsOpen,
+  onRenameSession,
 }: SidebarProps) {
-  const pathname = usePathname()
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editValue, setEditValue] = useState("")
+  const editInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (editingId && editInputRef.current) {
+      editInputRef.current.focus()
+      editInputRef.current.select()
+    }
+  }, [editingId])
+
+  const startEditing = (session: Session) => {
+    setEditingId(session.id)
+    setEditValue(session.title || "Untitled")
+  }
+
+  const commitRename = () => {
+    if (editingId && editValue.trim() && onRenameSession) {
+      onRenameSession(editingId, editValue.trim())
+    }
+    setEditingId(null)
+  }
+
+  const cancelEditing = () => {
+    setEditingId(null)
+  }
+
+  const handleEditKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      commitRename()
+    } else if (e.key === "Escape") {
+      e.preventDefault()
+      cancelEditing()
+    }
+  }
 
   return (
     <div className="flex h-full flex-col border-r border-border/40 bg-card/30">
@@ -104,23 +146,73 @@ export function Sidebar({
             ) : (
               sessions.slice(0, 10).map((session) => {
                 const isActive = session.id === currentSessionId
+                const isEditing = editingId === session.id
+
+                if (isEditing) {
+                  return (
+                    <div
+                      key={session.id}
+                      className="flex items-center gap-1 rounded-md px-2 py-1"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                      <input
+                        ref={editInputRef}
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onKeyDown={handleEditKeyDown}
+                        onBlur={commitRename}
+                        className="flex-1 min-w-0 bg-muted/50 border border-border/50 rounded px-1.5 py-0.5 text-xs outline-none focus:border-secondary/50"
+                      />
+                      <button
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={commitRename}
+                        className="p-0.5 text-secondary hover:text-secondary/80"
+                      >
+                        <Check className="h-3 w-3" />
+                      </button>
+                      <button
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={cancelEditing}
+                        className="p-0.5 text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )
+                }
+
                 return (
-                  <Link
+                  <div
                     key={session.id}
-                    href={`/dashboard/course/${courseId}/inquiry/${session.id}`}
-                    className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors ${
+                    className={`group flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors ${
                       isActive
                         ? "bg-secondary/15 text-secondary font-medium"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                     }`}
                   >
-                    <MessageCircle
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        isActive ? "text-secondary" : ""
-                      }`}
-                    />
-                    <span className="truncate">{session.title || "Untitled"}</span>
-                  </Link>
+                    <Link
+                      href={`/dashboard/course/${courseId}/inquiry/${session.id}`}
+                      className="flex items-center gap-2 min-w-0 flex-1"
+                    >
+                      <MessageCircle
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          isActive ? "text-secondary" : ""
+                        }`}
+                      />
+                      <span className="truncate">{session.title || "Untitled"}</span>
+                    </Link>
+                    {onRenameSession && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          startEditing(session)
+                        }}
+                        className="hidden group-hover:block p-0.5 text-muted-foreground hover:text-foreground shrink-0"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
                 )
               })
             )}
@@ -132,7 +224,7 @@ export function Sidebar({
       <div className="border-t border-border/30 p-4 space-y-0.5">
         <button
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-          disabled
+          onClick={onSettingsOpen}
         >
           <Settings className="h-3.5 w-3.5" />
           Settings
